@@ -39,7 +39,7 @@ namespace SweetMeSoft {
          * @mandatory
          * @example [$('#select')]
          */
-        dropDowns: JQuery[];
+        dropDowns: (JQuery | HTMLSelectElement | string)[];
 
         /**
          * If true and there is only one option, it will be selected automatically
@@ -166,13 +166,13 @@ namespace SweetMeSoft {
          * JQuery object where the user will upload the image
          * @mandatory
          */
-        uploadControl: JQuery;
+        uploadControl: JQuery | HTMLInputElement | string;
 
         /**
          * JQuery object where it will be painted the cropped image
          * @mandatory
          */
-        imgControl: JQuery;
+        imgControl: JQuery | HTMLImageElement | string;
 
         /**
          * The cropper will be a circle
@@ -327,7 +327,7 @@ namespace SweetMeSoft {
          * Table to generate
          * @mandatory
          */
-        table: JQuery;
+        table: JQuery | HTMLTableElement | string;
 
         /**
          * Way to get information
@@ -582,7 +582,7 @@ namespace SweetMeSoft {
         url: string;
         filename?: string;
         data?: string | Object;
-        uploadControl?: JQuery;
+        uploadControl?: JQuery | HTMLInputElement | string;
         successCallback?: (response: any) => void;
         successTitle?: string;
         successMessage?: string;
@@ -699,7 +699,7 @@ namespace SweetMeSoft {
          * canvas where the chart will be painted
          * @mandatory
          */
-        chart: JQuery;
+        chart: JQuery | HTMLCanvasElement | string;
         /**
          * Endpoint where the info will be got
          * @mandatory

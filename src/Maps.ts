@@ -40,16 +40,20 @@ namespace SweetMeSoft {
                     initLocation(options)
                 },
                 primaryCallback: () => {
+                    const latEl = document.getElementById('lat');
+                    const lngEl = document.getElementById('lng');
                     options.onMapClick({
-                        latitude: parseFloat($("#lat").text()),
-                        longitude: parseFloat($("#lng").text())
+                        latitude: latEl ? parseFloat(latEl.textContent || '0') : 0,
+                        longitude: lngEl ? parseFloat(lngEl.textContent || '0') : 0
                     })
                     return checkFields()
                 }
             })
         } else {
-            let jquery = $('#' + options.divId);
-            jquery.html('')
+            let element = document.getElementById(options.divId);
+            if (element) {
+                element.innerHTML = '';
+            }
 
             let html = '<div id=map>'
             if (options.showAutocomplete) {
@@ -59,13 +63,17 @@ namespace SweetMeSoft {
             if (options.showCoordinates) {
                 html += '<p id=info>Latitude: <span id=lat></span>, Longitude: <span id=lng></span></p></div>'
             }
-            jquery.html(html)
+            if (element) {
+                element.innerHTML = html;
+            }
             initLocation(options)
         }
     }
 
     async function checkFields(): Promise<boolean> {
-        return $("#lat").text() != null && $("#lng").text() != null
+        const latEl = document.getElementById('lat');
+        const lngEl = document.getElementById('lng');
+        return latEl !== null && lngEl !== null && latEl.textContent !== '' && lngEl.textContent !== '';
     }
 
     function initLocation(options: OptionsMap) {
@@ -135,11 +143,11 @@ namespace SweetMeSoft {
                 infoWindow.open(marker.map, marker);
 
                 setTimeout(() => {
-                    const button = $('#btnInfoWindowMap')
+                    const button = document.getElementById('btnInfoWindowMap');
                     if (button && location.onClick) {
-                        button.on('click', () => {
+                        button.addEventListener('click', () => {
                             location.onClick(location);
-                        })
+                        });
                     }
                 }, 300)
             })
@@ -278,11 +286,15 @@ namespace SweetMeSoft {
 
         if (showCoordinates) {
             if (markersInZoom[0] != null) {
-                $("#lat").text(markersInZoom[0].position.lat)
-                $("#lng").text(markersInZoom[0].position.lng)
+                const latEl = document.getElementById('lat');
+                const lngEl = document.getElementById('lng');
+                const latVal = markersInZoom[0].position.lat;
+                const lngVal = markersInZoom[0].position.lng;
+                if (latEl) latEl.textContent = String(latVal);
+                if (lngEl) lngEl.textContent = String(lngVal);
                 onMapClick({
-                    latitude: parseFloat(markersInZoom[0].position.lat.toString()),
-                    longitude: parseFloat(markersInZoom[0].position.lng.toString())
+                    latitude: parseFloat(latVal.toString()),
+                    longitude: parseFloat(lngVal.toString())
                 })
             }
         }

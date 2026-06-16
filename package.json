@@ -24,7 +24,6 @@
 		"@types/bootstrap": "^5.2.6",
 		"@types/bootstrap-select": "^1.13.4",
 		"@types/datatables.net": "^1.10.24",
-		"@types/jquery": "^3.5.16",
 		"cropperjs": "^1.5.13",
 		"typescript": "^5.9.3"
 	},

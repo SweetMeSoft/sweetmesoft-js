@@ -38,17 +38,21 @@ var SweetMeSoft;
                     initLocation(options);
                 },
                 primaryCallback: () => {
+                    const latEl = document.getElementById('lat');
+                    const lngEl = document.getElementById('lng');
                     options.onMapClick({
-                        latitude: parseFloat($("#lat").text()),
-                        longitude: parseFloat($("#lng").text())
+                        latitude: latEl ? parseFloat(latEl.textContent || '0') : 0,
+                        longitude: lngEl ? parseFloat(lngEl.textContent || '0') : 0
                     });
                     return checkFields();
                 }
             });
         }
         else {
-            let jquery = $('#' + options.divId);
-            jquery.html('');
+            let element = document.getElementById(options.divId);
+            if (element) {
+                element.innerHTML = '';
+            }
             let html = '<div id=map>';
             if (options.showAutocomplete) {
                 html += '<input class="form-control mb-2" id="autocomplete" placeholder="Enter a location" disabled>';
@@ -57,13 +61,17 @@ var SweetMeSoft;
             if (options.showCoordinates) {
                 html += '<p id=info>Latitude: <span id=lat></span>, Longitude: <span id=lng></span></p></div>';
             }
-            jquery.html(html);
+            if (element) {
+                element.innerHTML = html;
+            }
             initLocation(options);
         }
     }
     SweetMeSoft.generateMap = generateMap;
     async function checkFields() {
-        return $("#lat").text() != null && $("#lng").text() != null;
+        const latEl = document.getElementById('lat');
+        const lngEl = document.getElementById('lng');
+        return latEl !== null && lngEl !== null && latEl.textContent !== '' && lngEl.textContent !== '';
     }
     function initLocation(options) {
         if (navigator.geolocation && options.showCurrentLocation) {
@@ -125,9 +133,9 @@ var SweetMeSoft;
                 infoWindow.setContent(content);
                 infoWindow.open(marker.map, marker);
                 setTimeout(() => {
-                    const button = $('#btnInfoWindowMap');
+                    const button = document.getElementById('btnInfoWindowMap');
                     if (button && location.onClick) {
-                        button.on('click', () => {
+                        button.addEventListener('click', () => {
                             location.onClick(location);
                         });
                     }
@@ -251,11 +259,17 @@ var SweetMeSoft;
         });
         if (showCoordinates) {
             if (markersInZoom[0] != null) {
-                $("#lat").text(markersInZoom[0].position.lat);
-                $("#lng").text(markersInZoom[0].position.lng);
+                const latEl = document.getElementById('lat');
+                const lngEl = document.getElementById('lng');
+                const latVal = markersInZoom[0].position.lat;
+                const lngVal = markersInZoom[0].position.lng;
+                if (latEl)
+                    latEl.textContent = String(latVal);
+                if (lngEl)
+                    lngEl.textContent = String(lngVal);
                 onMapClick({
-                    latitude: parseFloat(markersInZoom[0].position.lat.toString()),
-                    longitude: parseFloat(markersInZoom[0].position.lng.toString())
+                    latitude: parseFloat(latVal.toString()),
+                    longitude: parseFloat(lngVal.toString())
                 });
             }
         }

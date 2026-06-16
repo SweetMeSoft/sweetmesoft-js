@@ -1,6 +1,28 @@
 ﻿"use strict";
 var SweetMeSoft;
 (function (SweetMeSoft) {
+    function getElement(el) {
+        if (!el)
+            return null;
+        if (typeof el === 'string') {
+            return document.querySelector(el);
+        }
+        if (el instanceof HTMLElement) {
+            return el;
+        }
+        if (typeof el.get === 'function') {
+            return el.get(0);
+        }
+        if (el[0] instanceof HTMLElement) {
+            return el[0];
+        }
+        return el;
+    }
+    SweetMeSoft.getElement = getElement;
+    function isNumeric(val) {
+        return !isNaN(parseFloat(val)) && isFinite(val);
+    }
+    SweetMeSoft.isNumeric = isNumeric;
     function on() {
         const overlay = document.getElementById('overlay');
         if (overlay != null) {
@@ -43,7 +65,6 @@ var SweetMeSoft;
         }
         if (!withTime) {
             return format.replace('yyyy', year).replace('MM', month).replace('dd', day);
-            //return monthsAbreviated[date.getMonth()] + ' ' + day + ', ' + year;
         }
         else {
             let hour = date.getHours().toString();
@@ -79,12 +100,16 @@ var SweetMeSoft;
     SweetMeSoft.getUrlParameter = getUrlParameter;
     function generateCropper(options) {
         let cropper;
-        options.uploadControl.hide();
-        options.imgControl.addClass('animate-cropper');
-        options.imgControl.on('click', () => {
-            options.uploadControl.click();
+        const uploadEl = getElement(options.uploadControl);
+        const imgEl = getElement(options.imgControl);
+        if (!uploadEl || !imgEl)
+            return;
+        uploadEl.style.display = 'none';
+        imgEl.classList.add('animate-cropper');
+        imgEl.addEventListener('click', () => {
+            uploadEl.click();
         });
-        options.uploadControl.on('change', event => {
+        uploadEl.addEventListener('change', event => {
             swal.fire({
                 title: 'Crop image',
                 allowOutsideClick: false,
@@ -92,21 +117,28 @@ var SweetMeSoft;
                 showCancelButton: true,
                 cancelButtonText: 'Cancel',
                 didOpen: () => {
-                    const upl = $('#imgUploadedImage');
-                    upl.attr('src', URL.createObjectURL(event.target.files[0]));
-                    cropper = new Cropper(upl[0], {
-                        initialAspectRatio: getAspectRatio(options.aspectRatio),
-                        aspectRatio: getAspectRatio(options.aspectRatio),
-                        modal: true,
-                        autoCropArea: 1
-                    });
+                    const upl = document.getElementById('imgUploadedImage');
+                    if (upl) {
+                        const files = event.target.files;
+                        if (files && files.length > 0) {
+                            upl.setAttribute('src', URL.createObjectURL(files[0]));
+                        }
+                        cropper = new Cropper(upl, {
+                            initialAspectRatio: getAspectRatio(options.aspectRatio),
+                            aspectRatio: getAspectRatio(options.aspectRatio),
+                            modal: true,
+                            autoCropArea: 1
+                        });
+                    }
                 },
             }).then(value => {
                 if (value.value === true) {
-                    options.imgControl.attr('src', cropper.getCroppedCanvas().toDataURL());
-                    cropper.getCroppedCanvas().toBlob(blob => {
-                        options.callback(blob);
-                    });
+                    if (imgEl && cropper) {
+                        imgEl.setAttribute('src', cropper.getCroppedCanvas().toDataURL());
+                        cropper.getCroppedCanvas().toBlob(blob => {
+                            options.callback(blob);
+                        });
+                    }
                 }
             });
         });
@@ -114,40 +146,75 @@ var SweetMeSoft;
     SweetMeSoft.generateCropper = generateCropper;
     function generateModal(options) {
         options = (SweetMeSoft.setDefaults(options, SweetMeSoft.defaultsModal));
-        const modal = new bootstrap.Modal(document.getElementById('modal'), { backdrop: true });
-        const body = $('#divModalBody');
-        const title = $('#txtModalTitle');
-        const modalDialog = $('.modal-dialog');
-        const btnModalPrimary = $('#btnModalPrimary');
-        const btnModalSecondary = $('#btnModalCancel');
-        btnModalPrimary.text(options.primaryText);
-        btnModalSecondary.text(options.cancelText);
-        body.html('');
-        title.text(options.title);
+        const modalEl = document.getElementById('modal');
+        if (!modalEl)
+            return;
+        const modal = new bootstrap.Modal(modalEl, { backdrop: true });
+        const body = document.getElementById('divModalBody');
+        const title = document.getElementById('txtModalTitle');
+        const modalDialog = modalEl.querySelector('.modal-dialog');
+        let btnModalPrimary = document.getElementById('btnModalPrimary');
+        let btnModalSecondary = document.getElementById('btnModalCancel');
+        if (btnModalPrimary)
+            btnModalPrimary.textContent = options.primaryText;
+        if (btnModalSecondary)
+            btnModalSecondary.textContent = options.cancelText;
+        if (body)
+            body.innerHTML = '';
+        if (title)
+            title.textContent = options.title;
         switch (options.type) {
             case 'view':
                 on();
-                body.load(options.viewUrl, options.viewData, () => {
+                let url = options.viewUrl;
+                let fetchOptions = { method: 'GET' };
+                if (options.viewData) {
+                    if (typeof options.viewData === 'object') {
+                        const params = new URLSearchParams();
+                        for (const key of Object.keys(options.viewData)) {
+                            params.append(key, options.viewData[key]);
+                        }
+                        fetchOptions = {
+                            method: 'POST',
+                            body: params
+                        };
+                    }
+                    else if (typeof options.viewData === 'string') {
+                        fetchOptions = {
+                            method: 'POST',
+                            body: options.viewData
+                        };
+                    }
+                }
+                fetch(url, fetchOptions)
+                    .then(res => res.text())
+                    .then(html => {
+                    if (body)
+                        body.innerHTML = html;
                     if (options.loadCallback != undefined) {
                         options.loadCallback();
-                        off();
                     }
-                    else {
-                        off();
-                    }
+                    off();
+                })
+                    .catch(err => {
+                    console.error(err);
+                    off();
                 });
                 break;
             case 'html':
-                body.html(options.html);
+                if (body)
+                    body.innerHTML = options.html;
                 if (options.loadCallback != undefined) {
                     options.loadCallback();
                 }
                 break;
         }
-        if (options.primaryCallback != undefined) {
-            btnModalPrimary.show();
-            btnModalPrimary.off('click');
-            btnModalPrimary.on('click', () => {
+        if (options.primaryCallback != undefined && btnModalPrimary) {
+            btnModalPrimary.style.display = '';
+            const newBtn = btnModalPrimary.cloneNode(true);
+            btnModalPrimary.parentNode.replaceChild(newBtn, btnModalPrimary);
+            btnModalPrimary = newBtn;
+            btnModalPrimary.addEventListener('click', () => {
                 options.primaryCallback().then((success) => {
                     if (success) {
                         modal.hide();
@@ -155,28 +222,32 @@ var SweetMeSoft;
                 });
             });
         }
-        else {
-            btnModalPrimary.hide();
+        else if (btnModalPrimary) {
+            btnModalPrimary.style.display = 'none';
         }
-        if (options.cancelCallback != undefined) {
-            btnModalSecondary.show();
-            btnModalSecondary.off('click');
-            btnModalSecondary.on('click', () => {
+        if (options.cancelCallback != undefined && btnModalSecondary) {
+            btnModalSecondary.style.display = '';
+            const newBtn = btnModalSecondary.cloneNode(true);
+            btnModalSecondary.parentNode.replaceChild(newBtn, btnModalSecondary);
+            btnModalSecondary = newBtn;
+            btnModalSecondary.addEventListener('click', () => {
                 options.cancelCallback();
             });
         }
-        else {
-            btnModalSecondary.hide();
+        else if (btnModalSecondary) {
+            btnModalSecondary.style.display = 'none';
         }
-        switch (options.size) {
-            case 'big':
-                modalDialog.css('max-width', '80%');
-                break;
-            case 'small':
-                modalDialog.css('max-width', '500px');
-                break;
+        if (modalDialog) {
+            switch (options.size) {
+                case 'big':
+                    modalDialog.style.maxWidth = '80%';
+                    break;
+                case 'small':
+                    modalDialog.style.maxWidth = '500px';
+                    break;
+            }
+            modalDialog.style.height = options.height;
         }
-        modalDialog.css('height', options.height);
         modal.show();
     }
     SweetMeSoft.generateModal = generateModal;
@@ -197,11 +268,19 @@ var SweetMeSoft;
     }
     SweetMeSoft.generateTable = generateTable;
     function getSelectedRows(table) {
-        return table.DataTable().rows({ selected: true }).data().toArray();
+        const tableEl = getElement(table);
+        const $table = window.$ ? window.$(tableEl) : null;
+        if ($table && typeof $table.DataTable === 'function') {
+            return $table.DataTable().rows({ selected: true }).data().toArray();
+        }
+        return [];
     }
     SweetMeSoft.getSelectedRows = getSelectedRows;
     function createTable(options, data) {
-        const tableId = options.table.attr('id');
+        const tableEl = getElement(options.table);
+        if (!tableEl)
+            return;
+        const tableId = tableEl.getAttribute('id') || '';
         options.hiddenColumns.forEach((column, index) => {
             options.hiddenColumns[index] = column.toLowerCase();
         });
@@ -231,22 +310,29 @@ var SweetMeSoft;
                     visible: !options.hiddenColumns.includes(key.toLowerCase()) && showColumn,
                     className: customFormat != undefined && (customFormat.format == 'currency' || customFormat.format == 'right' || customFormat.format == 'percentage') ? 'dt-body-right' : '',
                     createdCell: (cell, cellData, rowData, rowIndex, colIndex) => {
+                        const cellEl = cell;
                         if (customFormat != undefined) {
                             if (customFormat.popover) {
-                                $(cell).addClass('popoverclass').attr('data-bs-toggle', 'popover').attr('data-bs-container', 'body').attr('data-bs-placement', 'top').attr('tabindex', '0').attr('data-bs-trigger', 'focus').attr('data-bs-content', cellData);
+                                cellEl.classList.add('popoverclass');
+                                cellEl.setAttribute('data-bs-toggle', 'popover');
+                                cellEl.setAttribute('data-bs-container', 'body');
+                                cellEl.setAttribute('data-bs-placement', 'top');
+                                cellEl.setAttribute('tabindex', '0');
+                                cellEl.setAttribute('data-bs-trigger', 'focus');
+                                cellEl.setAttribute('data-bs-content', cellData);
                             }
                             if (customFormat.backgroundColor != undefined) {
-                                $(cell).css('background-color', customFormat.backgroundColor);
+                                cellEl.style.backgroundColor = customFormat.backgroundColor;
                             }
                             switch (customFormat.format) {
                                 case 'currency':
                                 case 'percentage':
                                     if (+cellData > 0) {
-                                        $(cell).css('color', 'green');
+                                        cellEl.style.color = 'green';
                                     }
                                     else {
                                         if (+cellData < 0) {
-                                            $(cell).css('color', 'red');
+                                            cellEl.style.color = 'red';
                                         }
                                     }
                                     break;
@@ -266,11 +352,12 @@ var SweetMeSoft;
                                         currency: 'USD',
                                         minimumFractionDigits: 2,
                                     });
-                                    if (+data < 0) {
-                                        $(row).css('background-color', '#ffbaba');
+                                    const rowEl = getElement(row);
+                                    if (rowEl) {
+                                        rowEl.style.backgroundColor = +data < 0 ? '#ffbaba' : '#d7fcdf';
                                     }
-                                    else {
-                                        $(row).css('background-color', '#d7fcdf');
+                                    if (typeof jQuery !== 'undefined') {
+                                        jQuery(row).css('background-color', +data < 0 ? '#ffbaba' : '#d7fcdf');
                                     }
                                     return dollar.format(data);
                                 case 'image':
@@ -306,7 +393,7 @@ var SweetMeSoft;
                 const keys = Object.keys(data[i]);
                 for (const key of keys) {
                     const date = new Date(data[i][key]);
-                    if (data[i][key] != null && isValidDate(date) && !$.isNumeric(parseFloat(data[i][key])) && typeof data[i][key] != 'boolean' && !regex.test((data[i][key]).charAt(0))) {
+                    if (data[i][key] != null && isValidDate(date) && !isNumeric(parseFloat(data[i][key])) && typeof data[i][key] != 'boolean' && !regex.test((data[i][key]).charAt(0))) {
                         data[i][key] = SweetMeSoft.getFormatedDate(date, 'yyyy-MM-dd', true);
                     }
                 }
@@ -371,106 +458,129 @@ var SweetMeSoft;
             });
             index++;
         }
-        if ($.fn.dataTable.isDataTable(options.table)) {
-            const table = options.table.DataTable();
+        const $table = window.$ ? window.$(tableEl) : null;
+        if ($table && typeof window.$.fn.dataTable.isDataTable === 'function' && window.$.fn.dataTable.isDataTable(tableEl)) {
+            const table = $table.DataTable();
             table.destroy();
-            options.table.html('');
+            tableEl.innerHTML = '';
         }
         const indexColumn = columns.findIndex(model => model.data.toString().toLowerCase() == options.defaultOrderColumn.toLowerCase());
         const lang = window.navigator.languages[0].substring(0, 2);
-        let table = options.table.DataTable({
-            data: data,
-            columns: columns,
-            scrollX: true,
-            scrollY: options.height,
-            stateSave: true,
-            retrieve: true,
-            ordering: options.canOrder,
-            paging: options.showFooter,
-            info: options.showFooter,
-            autoWidth: options.autoWidth,
-            rowCallback: (row, data, index) => {
-                options.rowStyle(row, data, index);
-            },
-            select: options.showCheckbox ? {
-                style: 'multi',
-                selector: 'td:first-child'
-            } : false,
-            initComplete: function () {
-                this.api()
-                    .columns()
-                    .every(function () {
-                    let column = this;
-                    let title = column.header().textContent;
-                    if (options.filterColumns.indexOf(title.toLowerCase()) != -1) {
-                        let input = document.createElement('input');
-                        input.placeholder = title;
-                        column.header().replaceChildren(input);
-                        input.addEventListener('keyup', () => {
-                            if (column.search() !== this.value) {
-                                column.search(input.value).draw();
-                            }
-                        });
-                    }
-                });
-                const state = table.state.loaded();
-                if (state) {
-                    this.api().columns().eq(0).each(function (colIdx) {
-                        const colSearch = state.columns[colIdx].search;
-                        if (colSearch.search) {
-                            $('input', table.column(colIdx).header()).val(colSearch.search);
-                        }
-                    });
-                    table.draw();
-                }
-            },
-            drawCallback: () => {
-                const buttons = options.table.find('.btn-table');
-                buttons.off('click');
-                buttons.each((index, button) => {
-                    $(button).on('click', () => {
-                        const id = $(button).attr('id').replace('btn' + tableId, '');
-                        const callback = callbacks.find(model => model.id == id);
-                        if (callback.button.type == 'delete') {
-                            swal.fire({
-                                title: 'Delete item',
-                                text: 'Are you sure you want to delete this item? This action cannot be undone',
-                                icon: 'warning',
-                                showCancelButton: true,
-                                cancelButtonText: 'No',
-                                confirmButtonText: 'Yes'
-                            }).then(result => {
-                                if (result.value) {
-                                    callback.button.callback(callback.row);
+        let table = null;
+        if ($table && typeof $table.DataTable === 'function') {
+            table = $table.DataTable({
+                data: data,
+                columns: columns,
+                scrollX: true,
+                scrollY: options.height,
+                stateSave: true,
+                retrieve: true,
+                ordering: options.canOrder,
+                paging: options.showFooter,
+                info: options.showFooter,
+                autoWidth: options.autoWidth,
+                rowCallback: (row, data, index) => {
+                    options.rowStyle(row, data, index);
+                },
+                select: options.showCheckbox ? {
+                    style: 'multi',
+                    selector: 'td:first-child'
+                } : false,
+                initComplete: function () {
+                    this.api()
+                        .columns()
+                        .every(function () {
+                        let column = this;
+                        let title = column.header().textContent;
+                        if (options.filterColumns.indexOf(title.toLowerCase()) != -1) {
+                            let input = document.createElement('input');
+                            input.placeholder = title;
+                            column.header().replaceChildren(input);
+                            input.addEventListener('keyup', () => {
+                                if (column.search() !== input.value) {
+                                    column.search(input.value).draw();
                                 }
                             });
                         }
-                        else {
-                            callback.button.callback(callback.row);
-                        }
                     });
-                });
-                const popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'));
-                popoverTriggerList.map(function (popoverTriggerEl) {
-                    return new bootstrap.Popover(popoverTriggerEl);
-                });
-            },
-            searching: options.showHeader,
-            pageLength: options.rowsPerPage,
-            order: [[indexColumn == -1 ? 0 : indexColumn, options.defaultOrderType]],
-            language: {
-                url: 'https://cdn.jsdelivr.net/npm/sweetmesoft-js@latest/src/i18n/' + lang + '.json'
+                    const state = table.state.loaded();
+                    if (state) {
+                        this.api().columns().eq(0).each(function (colIdx) {
+                            const colSearch = state.columns[colIdx].search;
+                            if (colSearch.search) {
+                                const headerInput = table.column(colIdx).header().querySelector('input');
+                                if (headerInput) {
+                                    headerInput.value = colSearch.search;
+                                }
+                            }
+                        });
+                        table.draw();
+                    }
+                },
+                drawCallback: () => {
+                    const buttons = tableEl.querySelectorAll('.btn-table');
+                    buttons.forEach((button) => {
+                        button.addEventListener('click', () => {
+                            const id = button.getAttribute('id').replace('btn' + tableId, '');
+                            const callback = callbacks.find(model => model.id == id);
+                            if (callback) {
+                                if (callback.button.type == 'delete') {
+                                    swal.fire({
+                                        title: 'Delete item',
+                                        text: 'Are you sure you want to delete this item? This action cannot be undone',
+                                        icon: 'warning',
+                                        showCancelButton: true,
+                                        cancelButtonText: 'No',
+                                        confirmButtonText: 'Yes'
+                                    }).then(result => {
+                                        if (result.value) {
+                                            callback.button.callback(callback.row);
+                                        }
+                                    });
+                                }
+                                else {
+                                    callback.button.callback(callback.row);
+                                }
+                            }
+                        });
+                    });
+                    const popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'));
+                    popoverTriggerList.map(function (popoverTriggerEl) {
+                        return new bootstrap.Popover(popoverTriggerEl);
+                    });
+                },
+                searching: options.showHeader,
+                pageLength: options.rowsPerPage,
+                order: [[indexColumn == -1 ? 0 : indexColumn, options.defaultOrderType]],
+                language: {
+                    url: 'https://cdn.jsdelivr.net/npm/sweetmesoft-js@latest/src/i18n/' + lang + '.json'
+                }
+            });
+        }
+        if (tableEl) {
+            if (tableEl._dblclickListener) {
+                tableEl.removeEventListener('dblclick', tableEl._dblclickListener);
+            }
+            const dblclickListener = function (event) {
+                const target = event.target;
+                const rowEl = target.closest('tr');
+                if (rowEl && tableEl.contains(rowEl) && table && typeof table.row === 'function') {
+                    options.onDblClick(table.row(rowEl).data());
+                }
+            };
+            tableEl._dblclickListener = dblclickListener;
+            tableEl.addEventListener('dblclick', dblclickListener);
+        }
+        delay(500).then(() => {
+            if (table && typeof table.page === 'function') {
+                table.page(1).draw(true);
+                table.page(0).draw(true);
             }
         });
-        options.table.off('dblclick');
-        options.table.on('dblclick', 'tr', function () {
-            options.onDblClick(table.row(this).data());
-        });
-        delay(500).then(() => {
-            table.page(1).draw(true);
-            table.page(0).draw(true);
-        });
-        $("[name='" + tableId + "_length']").removeClass('form-select');
+        const lengthSelect = document.querySelector(`[name='${tableId}_length']`);
+        if (lengthSelect) {
+            lengthSelect.classList.remove('form-select');
+        }
     }
     function getAspectRatio(aspectRatio) {
         if (aspectRatio == 'square') {

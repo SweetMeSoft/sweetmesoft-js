@@ -46,7 +46,7 @@ var SweetMeSoft;
                 if (barChart != undefined) {
                     barChart.destroy();
                 }
-                let canvas = options.chart.get(0);
+                let canvas = SweetMeSoft.getElement(options.chart);
                 barChart = new Chart.Chart(canvas, {
                     type: 'bar',
                     data: speedDataBar,

@@ -1,4 +1,6 @@
 ﻿declare namespace SweetMeSoft {
+    function getElement(el: any): HTMLElement | null;
+    function isNumeric(val: any): boolean;
     function on(): void;
     function off(): void;
     function capitalizeFirstLetter(string: string): string;
@@ -14,5 +16,5 @@
     function generateCropper(options: OptionsCropper): void;
     function generateModal(options: OptionsModal): void;
     function generateTable(options: OptionsTable): void;
-    function getSelectedRows(table: JQuery): any[];
+    function getSelectedRows(table: any): any[];
 }

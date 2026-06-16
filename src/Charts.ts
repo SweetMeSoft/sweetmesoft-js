@@ -51,7 +51,7 @@ namespace SweetMeSoft {
                     barChart.destroy();
                 }
 
-                let canvas = options.chart.get(0) as HTMLCanvasElement;
+                let canvas = getElement(options.chart) as HTMLCanvasElement;
                 barChart = new Chart.Chart(canvas, {
                     type: 'bar',
                     data: speedDataBar,

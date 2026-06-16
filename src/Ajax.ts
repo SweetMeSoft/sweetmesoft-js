@@ -1,21 +1,98 @@
 namespace SweetMeSoft {
     /**
+     * Helper to perform fetch requests that mimic jQuery.ajax behavior
+     */
+    async function doFetch(url: string, method: string, options: OptionsRequest, isBlob: boolean = false): Promise<any> {
+        let finalUrl = url;
+        let body: any = undefined;
+        const headers: Record<string, string> = {
+            'timezone': Intl.DateTimeFormat().resolvedOptions().timeZone,
+            'Accept-Language': options.lang || 'en-US'
+        };
+        if (options.jwt && options.jwt !== '') {
+            headers['Authorization'] = 'Bearer ' + options.jwt;
+        }
+
+        if (method === 'GET') {
+            if (options.data) {
+                const qs = typeof options.data === 'string' ? options.data : new URLSearchParams(options.data as any).toString();
+                if (qs) {
+                    finalUrl += (finalUrl.indexOf('?') === -1 ? '?' : '&') + qs;
+                }
+            }
+        } else {
+            if (options.data !== undefined && options.data !== null) {
+                if (options.data instanceof FormData) {
+                    body = options.data;
+                } else if (typeof options.data === 'string') {
+                    body = options.data;
+                    if (options.contentType) {
+                        headers['Content-Type'] = options.contentType;
+                    }
+                } else if (typeof options.data === 'object') {
+                    if (options.contentType === 'application/json') {
+                        headers['Content-Type'] = 'application/json';
+                        body = JSON.stringify(options.data);
+                    } else {
+                        headers['Content-Type'] = options.contentType || 'application/x-www-form-urlencoded';
+                        body = new URLSearchParams(options.data as any).toString();
+                    }
+                }
+            }
+        }
+
+        try {
+            const response = await fetch(finalUrl, {
+                method,
+                headers,
+                body
+            });
+
+            if (!response.ok) {
+                let responseJSON: any = undefined;
+                let responseText = '';
+                try {
+                    responseText = await response.text();
+                    responseJSON = JSON.parse(responseText);
+                } catch (e) {
+                    // Response is not JSON
+                }
+                throw {
+                    status: response.status,
+                    responseText,
+                    responseJSON
+                };
+            }
+
+            if (isBlob) {
+                return await response.blob();
+            }
+
+            const contentTypeHeader = response.headers.get('content-type');
+            if (contentTypeHeader && contentTypeHeader.includes('application/json')) {
+                return await response.json();
+            } else {
+                const text = await response.text();
+                try {
+                    return JSON.parse(text);
+                } catch (e) {
+                    return text;
+                }
+            }
+        } catch (err: any) {
+            if (err && typeof err.status === 'number') {
+                throw err;
+            }
+            throw {
+                status: 0,
+                responseText: err.message || String(err),
+                responseJSON: undefined
+            };
+        }
+    }
+
+    /**
      * Populates select/dropdown elements with options fetched from a URL
-     * @param options Configuration object containing:
-     * - url: API endpoint to fetch options data from
-     * - dropDowns: Array of jQuery select elements to populate
-     * - firstText: Text to show as first/placeholder option
-     * - text: Property name to use as option text (can use dot notation for nested props)
-     * - internal: Property name to use as option value
-     * - value: Pre-selected value to set
-     * - enable: Whether to enable the dropdown
-     * - autoSelect: Auto-select first option if only one exists
-     * - extraOption/extraOption2/extraOption3: Additional data attributes to add
-     * - subTextOption: Property to use as subtext
-     * - limitSubTextOption: Character limit for subtext
-     * - isCountries: Whether to show country flags
-     * - urlValues: URL to fetch pre-selected values from
-     * - callback: Function to call after populating options
      */
     export async function getOptions(options: OptionsSelect): Promise<boolean> {
         options = <OptionsSelect>(setDefaults(options, defaultsSelect));
@@ -28,63 +105,79 @@ namespace SweetMeSoft {
             jwt: options.jwt,
             lang: options.lang,
             successCallback: data => {
-                for (let dropDown of options.dropDowns) {
+                for (let dropDownParam of options.dropDowns) {
+                    const dropDown = getElement(dropDownParam) as HTMLSelectElement;
+                    if (!dropDown) continue;
                     let firstText = options.firstText;
                     let closeOnSelect = false;
                     let allowClear = false;
                     if (options.enable) {
-                        dropDown.removeAttr('disabled');
+                        dropDown.removeAttribute('disabled');
                     }
-                    dropDown.empty();
-                    if (dropDown.attr('multiple') === undefined) {
-                        dropDown.append('<option value="" disabled selected>' + firstText + '</option>');
+                    dropDown.innerHTML = '';
+                    if (dropDown.getAttribute('multiple') === null) {
+                        dropDown.insertAdjacentHTML('beforeend', '<option value="" disabled selected>' + firstText + '</option>');
                         closeOnSelect = true;
                     } else {
-                        dropDown.append('<option value="" disabled>' + firstText + '</option>');
+                        dropDown.insertAdjacentHTML('beforeend', '<option value="" disabled>' + firstText + '</option>');
                         allowClear = true;
                     }
 
-                    $.each(data, (key, val) => {
+                    const dataItems = Array.isArray(data) ? data : (data ? Object.entries(data).map(([key, val]) => val) : []);
+                    dataItems.forEach((val) => {
                         extraText = '';
-                        if (!options.extraOption.isNullOrEmpty()) {
-                            extraText += ' data-' + options.extraOption + '="' + val[options.extraOption] + '"';
-                        }
+                        if (val != null) {
+                            if (!options.extraOption.isNullOrEmpty()) {
+                                extraText += ' data-' + options.extraOption + '="' + val[options.extraOption] + '"';
+                            }
 
-                        if (!options.extraOption2.isNullOrEmpty()) {
-                            extraText += ' data-' + options.extraOption2 + '="' + val[options.extraOption2] + '"';
-                        }
+                            if (!options.extraOption2.isNullOrEmpty()) {
+                                extraText += ' data-' + options.extraOption2 + '="' + val[options.extraOption2] + '"';
+                            }
 
-                        if (!options.extraOption3.isNullOrEmpty()) {
-                            extraText += ' data-' + options.extraOption3 + '="' + val[options.extraOption3] + '"';
-                        }
+                            if (!options.extraOption3.isNullOrEmpty()) {
+                                extraText += ' data-' + options.extraOption3 + '="' + val[options.extraOption3] + '"';
+                            }
 
-                        if (!options.subTextOption.isNullOrEmpty()) {
-                            extraText += ' data-subtext="' + val[options.subTextOption].slice(0, options.limitSubTextOption) + '"';
+                            if (!options.subTextOption.isNullOrEmpty() && val[options.subTextOption] != null) {
+                                extraText += ' data-subtext="' + val[options.subTextOption].toString().slice(0, options.limitSubTextOption) + '"';
+                            }
                         }
 
                         if (val != null && options.text == '') {
-                            dropDown.append('<option value="' + val + '"' + extraText + '>' + val + '</option>');
+                            dropDown.insertAdjacentHTML('beforeend', '<option value="' + val + '"' + extraText + '>' + val + '</option>');
                         } else {
                             if (val != null && options.text != undefined) {
                                 const route = options.text.split('.');
                                 let text = '';
                                 let copy = val;
                                 for (let item of route) {
-                                    text = copy[item]
-                                    copy = val[item]
+                                    text = copy ? copy[item] : '';
+                                    copy = copy ? copy[item] : undefined;
                                 }
 
                                 let smallText = '';
-                                if (!options.subTextOption.isNullOrEmpty()) {
-                                    smallText = '<small class=\'text-muted\'>' + val[options.subTextOption].slice(0, options.limitSubTextOption) + '</small>';
+                                if (!options.subTextOption.isNullOrEmpty() && val[options.subTextOption] != null) {
+                                    smallText = '<small class=\'text-muted\'>' + val[options.subTextOption].toString().slice(0, options.limitSubTextOption) + '</small>';
                                 }
 
                                 let flag = options.isCountries ? 'data-content="<img src=\'https://flagsapi.com/' + val.code + '/flat/24.png\' style=\'margin-right: .7rem;\'>' + text + " " + smallText + ' "' : '';
 
-                                dropDown.append('<option ' + flag + ' value="' + val[options.internal] + '"' + extraText + '>' + text + '</option>');
+                                dropDown.insertAdjacentHTML('beforeend', '<option ' + flag + ' value="' + val[options.internal] + '"' + extraText + '>' + text + '</option>');
                             }
                         }
                     });
+
+                    const setSelectValue = (value: any) => {
+                        if (Array.isArray(value)) {
+                            Array.from(dropDown.options).forEach(opt => {
+                                opt.selected = value.map(v => String(v)).includes(opt.value);
+                            });
+                        } else {
+                            dropDown.value = value != null ? String(value) : '';
+                        }
+                    };
+
                     if (options.urlValues != undefined && options.urlValues !== '') {
                         get({
                             url: options.urlValues,
@@ -96,26 +189,31 @@ namespace SweetMeSoft {
                                         array.push(response[i]['id']);
                                     }
                                 }
-                                dropDown.val(array);
-                                dropDown.initializeSelect();
+                                setSelectValue(array);
+                                if (typeof jQuery !== 'undefined') {
+                                    jQuery(dropDown).initializeSelect();
+                                }
                             }
                         })
                     } else {
                         if (options.value != null && options.value !== 0 && options.value !== '') {
-                            dropDown.val(options.value);
+                            setSelectValue(options.value);
                         } else {
-                            if (data.length === 1 && options.autoSelect) {
-                                let uniqueOption = dropDown.find(':not([disabled]):first').val();
-                                dropDown.val(uniqueOption);
-                                dropDown.trigger('change');
+                            if (dataItems.length === 1 && options.autoSelect) {
+                                const uniqueOptionOpt = Array.from(dropDown.options).find(opt => !opt.disabled);
+                                const uniqueOption = uniqueOptionOpt ? uniqueOptionOpt.value : '';
+                                setSelectValue(uniqueOption);
+                                dropDown.dispatchEvent(new Event('change', { bubbles: true }));
                             }
                         }
                         if (options.value != null && options.value !== 0 && options.value !== '') {
-                            dropDown.val(options.value);
+                            setSelectValue(options.value);
                         }
                     }
 
-                    dropDown.initializeSelect();
+                    if (typeof jQuery !== 'undefined') {
+                        jQuery(dropDown).initializeSelect();
+                    }
                 }
 
                 if (options.callback != undefined) {
@@ -126,216 +224,165 @@ namespace SweetMeSoft {
     }
 
     /**
-     *
-     * @param options
+     * Perform GET request
      */
     export async function get(options: OptionsRequest): Promise<boolean> {
         on();
         options = <OptionsRequest>(setDefaults(options, defaultsRequest));
-        return $.ajax({
-            url: options.url,
-            data: options.data,
-            type: 'GET',
-            beforeSend: function (xhr) {
-                xhr.setRequestHeader('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
-                xhr.setRequestHeader('Accept-Language', options.lang);
-                if (options.jwt && options.jwt !== '') {
-                    xhr.setRequestHeader('Authorization', 'Bearer ' + options.jwt);
-                }
-            }
-        }).then((response) => {
-            handleAjaxSuccess(options, response);
-            return true;
-        }).catch((jqXhr) => {
-            handleAjaxError(options, jqXhr)
-            return false;
-        });
+        return doFetch(options.url, 'GET', options)
+            .then((response) => {
+                handleAjaxSuccess(options, response);
+                return true;
+            })
+            .catch((jqXhr) => {
+                handleAjaxError(options, jqXhr);
+                return false;
+            });
     }
 
     /**
-     *
-     * @param options
+     * Perform POST request
      */
     export async function post(options: OptionsRequest): Promise<boolean> {
         on();
         options = <OptionsRequest>(setDefaults(options, defaultsRequest));
-        return $.ajax({
-            url: options.url,
-            data: options.contentType == 'application/json' ? JSON.stringify(options.data) : options.data,
-            contentType: options.contentType,
-            type: 'POST',
-            beforeSend: function (xhr) {
-                xhr.setRequestHeader('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
-                xhr.setRequestHeader('Accept-Language', options.lang);
-                if (options.jwt && options.jwt !== '') {
-                    xhr.setRequestHeader('Authorization', 'Bearer ' + options.jwt);
-                }
-            }
-        }).then((response) => {
-            handleAjaxSuccess(options, response);
-            return true;
-        }).catch((jqXhr) => {
-            handleAjaxError(options, jqXhr)
-            return false;
-        });
+        return doFetch(options.url, 'POST', options)
+            .then((response) => {
+                handleAjaxSuccess(options, response);
+                return true;
+            })
+            .catch((jqXhr) => {
+                handleAjaxError(options, jqXhr);
+                return false;
+            });
     }
 
     /**
-     *
-     * @param options
+     * Perform PUT request
      */
     export async function put(options: OptionsRequest): Promise<boolean> {
         on();
         options = <OptionsRequest>(setDefaults(options, defaultsRequest));
-        return $.ajax({
-            url: options.url,
-            data: options.contentType == 'application/json' ? JSON.stringify(options.data) : options.data,
-            contentType: options.contentType,
-            type: 'PUT',
-            beforeSend: function (xhr) {
-                xhr.setRequestHeader('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
-                xhr.setRequestHeader('Accept-Language', options.lang);
-                if (options.jwt && options.jwt !== '') {
-                    xhr.setRequestHeader('Authorization', 'Bearer ' + options.jwt);
-                }
-            }
-        }).then((response) => {
-            handleAjaxSuccess(options, response);
-            return true;
-        }).catch((jqXhr) => {
-            handleAjaxError(options, jqXhr)
-            return false;
-        });
+        return doFetch(options.url, 'PUT', options)
+            .then((response) => {
+                handleAjaxSuccess(options, response);
+                return true;
+            })
+            .catch((jqXhr) => {
+                handleAjaxError(options, jqXhr);
+                return false;
+            });
     }
 
     /**
-     *
-     * @param options
+     * Perform DELETE request
      */
     export async function del(options: OptionsRequest): Promise<boolean> {
         on();
         options = <OptionsRequest>(setDefaults(options, defaultsRequest));
-        return $.ajax({
-            url: options.url,
-            data: options.contentType == 'application/json' ? JSON.stringify(options.data) : options.data,
-            contentType: options.contentType,
-            type: 'DELETE',
-            beforeSend: function (xhr) {
-                xhr.setRequestHeader('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
-                xhr.setRequestHeader('Accept-Language', options.lang);
-                if (options.jwt && options.jwt !== '') {
-                    xhr.setRequestHeader('Authorization', 'Bearer ' + options.jwt);
-                }
-            }
-        }).then((response) => {
-            handleAjaxSuccess(options, response);
-            return true;
-        }).catch((jqXhr) => {
-            handleAjaxError(options, jqXhr)
-            return false;
-        });
+        return doFetch(options.url, 'DELETE', options)
+            .then((response) => {
+                handleAjaxSuccess(options, response);
+                return true;
+            })
+            .catch((jqXhr) => {
+                handleAjaxError(options, jqXhr);
+                return false;
+            });
     }
 
+    /**
+     * Download file from server
+     */
     export async function downloadFile(options: OptionsRequest): Promise<boolean> {
         on();
         options = <OptionsRequest>(setDefaults(options, defaultsRequest));
         let form = new FormData();
-        for (let key of Object.keys(options.data)) {
-            if (Object.prototype.toString.call(options.data[key]) === '[object Array]') {
-                for (let obj of options.data[key]) {
-                    form.append(key, obj);
+        if (options.data && typeof options.data === 'object') {
+            for (let key of Object.keys(options.data)) {
+                if (Object.prototype.toString.call(options.data[key]) === '[object Array]') {
+                    for (let obj of options.data[key]) {
+                        form.append(key, obj);
+                    }
+                } else {
+                    form.append(key, options.data[key]);
                 }
-            } else {
-                form.append(key, options.data[key]);
             }
         }
-        return $.ajax({
-            type: 'POST',
-            url: options.url,
-            processData: false,
-            contentType: false,
-            data: form,
-            beforeSend: function (xhr) {
-                xhr.setRequestHeader('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
-                xhr.setRequestHeader('Accept-Language', options.lang);
-                if (options.jwt && options.jwt !== '') {
-                    xhr.setRequestHeader('Authorization', 'Bearer ' + options.jwt);
-                }
-            },
-            xhrFields: {
-                responseType: 'blob'
-            }
-        }).then((response) => {
-            const a = document.createElement('a');
-            const url = window.URL.createObjectURL(response);
-            a.href = url;
-            a.download = options.filename;
-            a.click();
-            window.URL.revokeObjectURL(url);
-            handleAjaxSuccess(options, response);
-            return true;
-        }).catch((jqXhr) => {
-            handleAjaxError(options, jqXhr)
-            return false;
-        });
+        
+        // Pass FormData form as the data
+        const downloadOptions = { ...options, data: form };
+        
+        return doFetch(options.url, 'POST', downloadOptions, true)
+            .then((response: Blob) => {
+                const a = document.createElement('a');
+                const url = window.URL.createObjectURL(response);
+                a.href = url;
+                a.download = options.filename;
+                a.click();
+                window.URL.revokeObjectURL(url);
+                handleAjaxSuccess(options, response);
+                return true;
+            })
+            .catch((jqXhr) => {
+                handleAjaxError(options, jqXhr);
+                return false;
+            });
     }
 
+    /**
+     * Upload file to server
+     */
     export async function uploadFile(options: OptionsRequest): Promise<boolean> {
         on();
         options = <OptionsRequest>(setDefaults(options, defaultsRequest));
         var form = new FormData();
         if (options.uploadControl != null) {
-            const files = (options.uploadControl.get(0) as HTMLInputElement).files;
+            const uploadEl = getElement(options.uploadControl) as HTMLInputElement;
+            const files = uploadEl ? uploadEl.files : null;
             if (files != null) {
                 for (let i = 0; i < files.length; i++) {
                     form.append('files', files[i]);
                 }
             } else {
-                swal.fire('Error', 'There is no files selected.', 'error')
+                swal.fire('Error', 'There are no files selected.', 'error');
             }
         }
 
-        for (const item of Object.keys(options.data)) {
-            if (Array.isArray(options.data[item])) {
-                for (const item2 of options.data[item]) {
-                    form.append(item, item2);
+        if (options.data && typeof options.data === 'object') {
+            for (const item of Object.keys(options.data)) {
+                if (Array.isArray(options.data[item])) {
+                    for (const item2 of options.data[item]) {
+                        form.append(item, item2);
+                    }
+                } else {
+                    form.append(item, options.data[item]);
                 }
-            } else {
-                form.append(item, options.data[item]);
             }
         }
 
-        return $.ajax({
-            type: 'POST',
-            url: options.url,
-            dataType: 'json',
-            contentType: false,
-            processData: false,
-            data: form,
-            beforeSend: function (xhr) {
-                xhr.setRequestHeader('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
-                xhr.setRequestHeader('Accept-Language', options.lang);
-                if (options.jwt && options.jwt !== '') {
-                    xhr.setRequestHeader('Authorization', 'Bearer ' + options.jwt);
-                }
-            }
-        }).then((response) => {
-            handleAjaxSuccess(options, response);
-            return true;
-        }).catch((jqXhr) => {
-            handleAjaxError(options, jqXhr)
-            return false;
-        });
+        // Pass FormData form as the data
+        const uploadOptions = { ...options, data: form };
+
+        return doFetch(options.url, 'POST', uploadOptions)
+            .then((response) => {
+                handleAjaxSuccess(options, response);
+                return true;
+            })
+            .catch((jqXhr) => {
+                handleAjaxError(options, jqXhr);
+                return false;
+            });
     }
 
-    function handleAjaxError(options: OptionsRequest, jqXhr) {
-        off()
+    function handleAjaxError(options: OptionsRequest, jqXhr: any) {
+        off();
         if (options.showError) {
             if (options.errorMessage === undefined || options.errorMessage === null || options.errorMessage === '') {
-                console.error(jqXhr.responseJSON != undefined ? jqXhr.responseJSON.detail : jqXhr.responseText)
+                console.error(jqXhr.responseJSON != undefined ? jqXhr.responseJSON.detail : jqXhr.responseText);
                 swal.fire('Error', jqXhr.responseJSON != undefined ? jqXhr.responseJSON.detail : jqXhr.responseText, 'error');
             } else {
-                console.error(options.errorMessage)
+                console.error(options.errorMessage);
                 swal.fire('Error', options.errorMessage, 'error');
             }
         }
